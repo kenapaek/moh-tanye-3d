@@ -1,0 +1,91 @@
+name: Render Durian & Sawit 3D Short (720p)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  render_chunks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk:
+          - { id: 0, frames: "0-410" }
+          - { id: 1, frames: "411-821" }
+          - { id: 2, frames: "822-1232" }
+          - { id: 3, frames: "1233-1643" }
+          - { id: 4, frames: "1644-2054" }
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Chrome dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgbm1 libnss3 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 libegl1 libgles2 libatk1.0-0 libatk-bridge2.0-0 libcups2
+          sudo apt-get install -y -qq libasound2t64 || sudo apt-get install -y -qq libasound2
+
+      - name: Install npm dependencies & Remotion browser
+        run: |
+          npm ci --silent
+          npx remotion browser ensure
+
+      - name: Bundle & render chunk ${{ matrix.chunk.id }} (${{ matrix.chunk.frames }})
+        run: |
+          mkdir -p out
+          npx remotion bundle src/index.ts --out-dir build --log error
+          npx remotion render build TaniShort "out/chunk_${{ matrix.chunk.id }}.mp4" \
+            --frames="${{ matrix.chunk.frames }}" \
+            --codec h264 \
+            --crf 16 \
+            --gl=swangle \
+            --concurrency=2 \
+            --timeout=120000
+
+      - name: Upload chunk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk.id }}
+          path: out/chunk_${{ matrix.chunk.id }}.mp4
+          retention-days: 3
+
+  mux_final:
+    needs: render_chunks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all rendered chunks
+        uses: actions/download-artifact@v4
+        with:
+          path: chunks
+          merge-multiple: true
+
+      - name: Concatenate chunks & mux audio
+        run: |
+          mkdir -p out
+          printf "file '%s/chunks/chunk_0.mp4'\nfile '%s/chunks/chunk_1.mp4'\nfile '%s/chunks/chunk_2.mp4'\nfile '%s/chunks/chunk_3.mp4'\nfile '%s/chunks/chunk_4.mp4'\n" \
+            "$PWD" "$PWD" "$PWD" "$PWD" "$PWD" > out/concat.txt
+          ffmpeg -y -f concat -safe 0 -i out/concat.txt -c copy out/video_silent.mp4 -loglevel error
+          ffmpeg -y -i out/video_silent.mp4 -i audio/mix.m4a \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy \
+            -movflags +faststart -shortest out/moh-tanyer-final-720p.mp4 -loglevel error
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,width,height,r_frame_rate out/moh-tanyer-final-720p.mp4
+
+      - name: Upload final 720p MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: moh-tanyer-final-720p
+          path: out/moh-tanyer-final-720p.mp4
+          retention-days: 14
