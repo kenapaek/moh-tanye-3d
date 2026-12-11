@@ -57,7 +57,7 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
     }),
     [camera, scene]
   );
-  useEffect(() => () => fx.ink.dispose(), [fx]);
+  useEffect(() => () => { (fx.ink as { dispose?: () => void }).dispose?.(); }, [fx]);
 
   const post = useMemo(() => {
     const items: React.ReactElement[] = [];
