@@ -1,0 +1,22 @@
+# Timeline constants for "Kenapa Petrol RON95 Murah?" (115.0 s = 3450 frames @ 30 fps)
+TOTAL_S = 115.0
+FPS = 30
+
+HOOK_END_T = 9.45
+RIG_START_T = 9.45
+TANKER_START_T = 17.00
+APM_START_T = 27.70
+KOPITIAM_START_T = 39.20
+KOPI_STAMP_T = 46.20
+VAULT_START_T = 50.00
+LEAK_START_T = 61.40
+LEAK_X_T = 66.20
+BUDI_START_T = 72.05
+MYKAD_TAP_T = 79.50
+QUOTA_START_T = 84.55
+SAVE_START_T = 93.05
+HIGHWAY_START_T = 102.85
+OUTRO_START_T = 111.50
+
+VO_PATH = "audio/petrol/vo.wav"
+OUT_WAV = "audio/petrol/mix.wav"
