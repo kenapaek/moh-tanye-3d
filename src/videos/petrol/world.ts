@@ -123,7 +123,7 @@ export class PetrolWorld {
     this.hemi = new THREE.HemisphereLight("#cfe6ff", "#6c5c8c", 1.1);
     this.sun = new THREE.DirectionalLight("#fff0d6", 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(2048, 2048);
     R.add(this.hemi, this.sun, this.sun.target);
 
     this.cloudMaps = {
@@ -222,13 +222,19 @@ export class PetrolWorld {
     this.sun.shadow.normalBias = L.normalBias * (Rr / 12);
 
     TONE.uLitCol.value.set(...L.lit);
-    TONE.uShadeCol.value.set(...L.shade);
+    if (s.light === "day") {
+      TONE.uShadeCol.value.set(0.18, 0.22, 0.44);
+      TONE.uTerm.value = 0.11;
+      TONE.uSat.value = 1.36;
+    } else {
+      TONE.uShadeCol.value.set(0.16, 0.14, 0.36);
+      TONE.uTerm.value = 0.08;
+      TONE.uSat.value = 1.34;
+    }
     TONE.uShadeLift.value.set(...L.lift);
     TONE.uLambert.value = L.lambert;
     TONE.uSideK.value = L.sideK;
-    TONE.uTerm.value = L.term;
     TONE.uBounce.value.set(...K.bounce);
-    TONE.uSat.value = K.sat;
     CHAR.uCharTint.value.set(...L.charTint);
     CHAR.uCharShade.value = L.charShade;
     CHAR.uGrad.value = L.charGrad;

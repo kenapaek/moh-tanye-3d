@@ -170,7 +170,7 @@ export const camAt = (id: number, f: number): CamPose => {
       // Export Tapis vs Import crude ships on real ocean water
       const z = ZONES.rig[2];
       pose = {
-        pos: lerp3([1.8, 3.8, z + 10.5], [-1.6, 3.4, z + 9.8], g),
+        pos: lerp3([1.4, 3.8, z + 11.4], [-1.3, 3.4, z + 10.8], g),
         look: lerp3([0, 1.4, z - 3.5], [0, 1.4, z - 3.2], g),
         fov: 40,
       };
@@ -190,7 +190,7 @@ export const camAt = (id: number, f: number): CamPose => {
       // Kopitiam analogy: RM4.00 kopi -> pay RM1.99, govt stamps the rest
       const z = ZONES.kopitiam[2];
       pose = {
-        pos: lerp3([0.6, 2.1, z + 7.8], [-0.3, 2.2, z + 7.2], g),
+        pos: lerp3([0.5, 2.2, z + 8.6], [-0.3, 2.3, z + 8.1], g),
         look: lerp3([0, 1.55, z + 0.2], [0, 1.65, z + 0.1], g),
         fov: 40,
       };
@@ -210,7 +210,7 @@ export const camAt = (id: number, f: number): CamPose => {
       // Blanket subsidy leak & border smuggling
       const z = ZONES.border[2];
       pose = {
-        pos: lerp3([1.1, 2.3, z + 8.8], [-0.6, 2.1, z + 7.9], g),
+        pos: lerp3([1.0, 2.4, z + 9.5], [-0.5, 2.2, z + 8.8], g),
         look: lerp3([0, 1.55, z + 0.3], [0, 1.5, z + 0.2], g),
         fov: 40,
       };
@@ -240,7 +240,7 @@ export const camAt = (id: number, f: number): CamPose => {
       // Sealed pipeline & RM2.5B-RM4B savings to rakyat (schools, hospitals, buses)
       const z = ZONES.highway[2];
       pose = {
-        pos: lerp3([-1.1, 2.5, z + 9.4], [0.7, 2.6, z + 8.8], g),
+        pos: lerp3([-1.0, 2.6, z + 10.2], [0.6, 2.7, z + 9.6], g),
         look: lerp3([0, 1.7, z], [0, 1.7, z - 0.4], g),
         fov: 40,
       };
@@ -250,7 +250,7 @@ export const camAt = (id: number, f: number): CamPose => {
       // Golden-hour highway & station payoff
       const z = ZONES.highway[2];
       pose = {
-        pos: lerp3([0.5, 2.2, z + 8.2], [-0.5, 2.3, z + 8.6], g),
+        pos: lerp3([0.5, 2.4, z + 9.2], [-0.4, 2.5, z + 9.6], g),
         look: lerp3([0, 1.5, z + 0.5], [0, 1.6, z + 0.3], g),
         fov: 40,
       };
