@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { D0, ZONES } from "./story";
-import { ctex, grassHD, cobbleHD, stoneHD, beamHD, roofHD, brick, planksHD, rng } from "./paint";
+import { ctex, grassHD, cobbleHD, stoneHD, beamHD, roofHD, brick, planksHD, water, rng } from "./paint";
 import { twoTone } from "./shade";
 
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -324,6 +324,55 @@ function addShed(b: Batch, x: number, z: number, w: number, h: number, d: number
   b.add(quad(V(x + hw + ov, D0 + h - 0.1, z - hd - ov), V(x - hw - ov, D0 + h - 0.1, z - hd - ov), V(x - hw - ov, D0 + pk, z), V(x + hw + ov, D0 + pk, z), 2, 1), roofMat);
 }
 
+
+function addFence(b: Batch, x0: number, x1: number, z: number, woodMat: THREE.Material) {
+  const m = new THREE.Matrix4();
+  for (let x = x0; x <= x1 + 0.01; x += 1.6) {
+    const post = new THREE.BoxGeometry(0.12, 0.95, 0.12);
+    b.add(post, woodMat, m.makeTranslation(x, D0 + 0.475, z));
+  }
+  const len = x1 - x0;
+  for (const ry of [0.35, 0.72]) {
+    const rail = new THREE.BoxGeometry(len, 0.08, 0.06);
+    b.add(rail, woodMat, m.makeTranslation((x0 + x1) / 2, D0 + ry, z));
+  }
+}
+
+function addTufts(b: Batch, cx: number, span: number, zMin: number, zMax: number, count: number, leafA: THREE.Material, leafB: THREE.Material, flowerMat: THREE.Material, seed: number) {
+  const r = rng(seed);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    const x = cx + (r() - 0.5) * span;
+    const z = zMin + r() * (zMax - zMin);
+    const sc = 0.7 + r() * 0.65;
+    const mat = i % 2 === 0 ? leafA : leafB;
+    const tuft = new THREE.ConeGeometry(0.16 * sc, 0.36 * sc, 5);
+    b.add(tuft, mat, m.makeTranslation(x, D0 + 0.18 * sc, z));
+    if (i % 3 === 0) {
+      const fl = new THREE.IcosahedronGeometry(0.07 * sc, 0);
+      b.add(fl, flowerMat, m.makeTranslation(x + 0.14 * sc, D0 + 0.12 * sc, z + 0.08 * sc));
+    }
+  }
+}
+
+function addDurianBasket(b: Batch, x: number, z: number, woodMat: THREE.Material, durianMat: THREE.Material) {
+  b.add(boxGeo(V(x - 0.38, D0, z - 0.38), V(x + 0.38, D0 + 0.42, z + 0.38)), woodMat);
+  const m = new THREE.Matrix4();
+  for (const [ox, oy, oz] of [
+    [-0.14, 0.48, -0.1],
+    [0.14, 0.48, 0.1],
+    [0.0, 0.56, -0.02],
+  ]) {
+    b.add(new THREE.IcosahedronGeometry(0.15, 0), durianMat, m.makeTranslation(x + ox, D0 + oy, z + oz));
+  }
+}
+
+function addBollard(b: Batch, x: number, z: number, darkMat: THREE.Material, capMat: THREE.Material) {
+  const m = new THREE.Matrix4();
+  b.add(new THREE.CylinderGeometry(0.11, 0.13, 0.68, 8), darkMat, m.makeTranslation(x, D0 + 0.34, z));
+  b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 8), capMat, m.makeTranslation(x, D0 + 0.68, z));
+}
+
 // ---------------- build all static Malaysian zones ----------------
 export function buildTaniWorld(root: THREE.Group) {
   const b = new Batch();
@@ -351,7 +400,9 @@ export function buildTaniWorld(root: THREE.Group) {
     metalDark: lam("metalDark", () => ({ color: "#3d4656" })),
     metalLight: lam("metalLight", () => ({ color: "#9aa5b4" })),
     gold: lam("gold", () => ({ color: "#f59e0b" })),
-    sea: lam("sea", () => ({ color: "#2b82c9" })),
+    sea: lam("seaHD", () => ({ map: water() })),
+    flower: lam("flower", () => ({ color: "#fde047" })),
+    contGreen: lam("contGreen", () => ({ color: "#15803d" })),
     shipRed: lam("shipRed", () => ({ color: "#b9382c" })),
     shipWhite: lam("shipWhite", () => ({ color: "#eef2f6" })),
     signRaub: lam("signRaub", () => ({ map: signTex("MUSANG KING", "RAUB PAHANG", "#14532d", "#fde047") })),
@@ -362,15 +413,22 @@ export function buildTaniWorld(root: THREE.Group) {
     qr: lam("qr", () => ({ map: qrPlaqueTex() })),
   };
 
-  // Continuous lush ground plane across all zones (-60 to 680)
-  const gnd = new THREE.PlaneGeometry(760, 420);
+  // Lush ground plane for land zones (-70 to 550), leaving port (x >= 550) as open ocean
+  const gnd = new THREE.PlaneGeometry(620, 420);
   gnd.rotateX(-Math.PI / 2);
   const uv = gnd.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 190, uv.getY(i) * 105);
-  b.add(gnd, M.grass, new THREE.Matrix4().makeTranslation(310, D0, 0));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 155, uv.getY(i) * 105);
+  b.add(gnd, M.grass, new THREE.Matrix4().makeTranslation(240, D0, 0));
 
-  // Rolling Malaysian hills along the horizon (z = -38..-65)
-  for (let x = -20; x < 640; x += 26) {
+  // Open harbor ocean plane for port zone (x = 550 to 730) + behind xray/port
+  const ocean = new THREE.PlaneGeometry(180, 420);
+  ocean.rotateX(-Math.PI / 2);
+  const ouv = ocean.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < ouv.count; i++) ouv.setXY(i, ouv.getX(i) * 28, ouv.getY(i) * 65);
+  b.add(ocean, M.sea, new THREE.Matrix4().makeTranslation(640, D0 - 0.35, 0));
+
+  // Rolling Malaysian hills along the horizon (stop before port so port opens to the sea)
+  for (let x = -20; x < 545; x += 26) {
     const r = 16 + ((x * 17) % 11);
     const sp = new THREE.SphereGeometry(r, 12, 8);
     sp.scale(1.6, 0.55, 1.0);
@@ -391,6 +449,11 @@ export function buildTaniWorld(root: THREE.Group) {
   addShed(b, ZONES.tunnel - 3.8, -4.5, 4.4, 2.5, 3.0, M.planks, M.roofGreen, M.wood);
   addShed(b, ZONES.tunnel + 3.8, -4.5, 4.4, 2.5, 3.0, M.brick, M.roofRed, M.wood);
   addDurianTree(b, ZONES.tunnel - 6.8, -6.5, 1.1, M.trunk, M.leafA, M.durian);
+  addDurianTree(b, ZONES.tunnel + 6.5, -6.8, 1.15, M.trunk, M.leafB, M.durian);
+  addFence(b, ZONES.tunnel - 6.2, ZONES.tunnel + 6.2, -2.55, M.wood);
+  addDurianBasket(b, ZONES.tunnel - 2.6, 1.5, M.wood, M.durian);
+  addDurianBasket(b, ZONES.tunnel + 2.8, 1.4, M.wood, M.durian);
+  addTufts(b, ZONES.tunnel, 14, 2.7, 5.5, 18, M.leafA, M.leafB, M.flower, 101);
 
   // ---- Zone 3: Orchard Q&A (x = 160) & QR Tree (x = 163.5) ----
   addDurianTree(b, ZONES.orchard - 3.8, -4.2, 1.2, M.trunk, M.leafB, M.durian);
@@ -398,6 +461,10 @@ export function buildTaniWorld(root: THREE.Group) {
   // QR plaque mounted on the hero durian tree trunk facing camera (+z)
   b.add(boxGeo(V(ZONES.orchard + 3.5 - 0.36, D0 + 1.15, 0.32), V(ZONES.orchard + 3.5 + 0.36, D0 + 2.05, 0.44)), M.qr);
   addDurianTree(b, ZONES.orchard + 7.5, -5.0, 1.2, M.trunk, M.leafB, M.durian);
+  addDurianTree(b, ZONES.orchard + 0.4, -6.5, 1.05, M.trunk, M.leafA, M.durian);
+  addFence(b, ZONES.orchard - 5.0, ZONES.orchard + 6.5, -3.2, M.wood);
+  addDurianBasket(b, ZONES.orchard - 2.2, 1.4, M.wood, M.durian);
+  addTufts(b, ZONES.orchard + 1.5, 14, -2.8, 4.5, 22, M.leafA, M.leafB, M.flower, 202);
 
   // ---- Zone 4: Blockchain Vault (x = 240) ----
   b.add(boxGeo(V(ZONES.vault - 3.2, D0, -2.5), V(ZONES.vault + 3.2, D0 + 0.12, 2.5), 2), M.cobble);
@@ -408,6 +475,10 @@ export function buildTaniWorld(root: THREE.Group) {
   const vRing = new THREE.TorusGeometry(0.45, 0.09, 10, 24);
   b.add(vRing, M.metalLight, new THREE.Matrix4().makeTranslation(ZONES.vault, D0 + 1.35, 1.02));
   addDurianTree(b, ZONES.vault - 4.8, -5.0, 1.1, M.trunk, M.leafA, M.durian);
+  addDurianTree(b, ZONES.vault + 4.8, -5.2, 1.15, M.trunk, M.leafB, M.durian);
+  addBollard(b, ZONES.vault - 2.4, 2.1, M.metalDark, M.gold);
+  addBollard(b, ZONES.vault + 2.4, 2.1, M.metalDark, M.gold);
+  addTufts(b, ZONES.vault, 12, 2.6, 5.2, 16, M.leafA, M.leafB, M.flower, 303);
 
   // ---- Zone 5: Oil Palm Plantation (x = 320) ----
   for (const [px, pz, sc] of [
@@ -419,7 +490,9 @@ export function buildTaniWorld(root: THREE.Group) {
   ] as const) {
     addOilPalmTree(b, ZONES.palm + px, pz, sc, M.trunk, M.leafB, M.ffb);
   }
-  b.add(boxGeo(V(ZONES.palm + 0.2, D0, 0.4), V(ZONES.palm + 1.2, D0 + 0.9, 1.4)), M.crateMspo);
+  b.add(boxGeo(V(ZONES.palm + 0.4, D0, 0.4), V(ZONES.palm + 1.4, D0 + 0.9, 1.4)), M.crateMspo);
+  b.add(boxGeo(V(ZONES.palm + 1.5, D0, 0.6), V(ZONES.palm + 2.3, D0 + 0.75, 1.4)), M.crateMspo);
+  addTufts(b, ZONES.palm, 12, -2.5, 4.8, 20, M.leafA, M.leafB, M.flower, 404);
 
   // ---- Zone 6: EUDR Brick Wall & Customs Gate (x = 345) ----
   b.add(boxGeo(V(ZONES.eudr - 9, D0, -1.0), V(ZONES.eudr - 1.6, D0 + 3.2, -0.2), 1.5), M.brick);
@@ -429,6 +502,10 @@ export function buildTaniWorld(root: THREE.Group) {
   b.add(boxGeo(V(ZONES.eudr - 2.0, D0 + 3.8, -1.2), V(ZONES.eudr + 2.0, D0 + 4.9, 0.0)), M.signEudr);
   b.add(boxGeo(V(ZONES.eudr - 5.0, D0, -0.2), V(ZONES.eudr + 5.0, D0 + 0.08, 3.0), 2), M.cobble);
   addOilPalmTree(b, ZONES.eudr - 5.5, -4.5, 1.1, M.trunk, M.leafA, M.ffb);
+  addOilPalmTree(b, ZONES.eudr + 5.5, -4.5, 1.15, M.trunk, M.leafB, M.ffb);
+  addBollard(b, ZONES.eudr - 2.8, 2.2, M.metalDark, M.shipRed);
+  addBollard(b, ZONES.eudr + 2.8, 2.2, M.metalDark, M.shipRed);
+  addTufts(b, ZONES.eudr, 12, 3.1, 5.5, 14, M.leafA, M.leafB, M.flower, 505);
 
   // ---- Zone 7: Satellite Golden Estate Hills (x = 410) ----
   for (const [hx, hz, sc] of [
@@ -446,12 +523,18 @@ export function buildTaniWorld(root: THREE.Group) {
   b.add(boxGeo(V(ZONES.geo - 0.5, D0 + 0.1, -0.8), V(ZONES.geo + 2.1, D0 + 2.6, -0.2)), M.metalDark);
   b.add(boxGeo(V(ZONES.geo - 0.35, D0 + 0.9, -0.2), V(ZONES.geo + 1.95, D0 + 2.45, -0.12)), M.radar);
   addOilPalmTree(b, ZONES.geo - 4.5, -5.0, 1.1, M.trunk, M.leafA, M.ffb);
+  addOilPalmTree(b, ZONES.geo + 4.5, -5.2, 1.05, M.trunk, M.leafB, M.ffb);
+  // Dish mast on top of GeoSawit station
+  b.add(boxGeo(V(ZONES.geo + 0.72, D0 + 2.6, -0.6), V(ZONES.geo + 0.88, D0 + 3.25, -0.44)), M.metalLight);
+  addTufts(b, ZONES.geo, 12, 2.6, 5.0, 16, M.leafA, M.leafB, M.flower, 606);
 
   // ---- Zone 9: Smallholder e-MSPO Certificate Pedestal (x = 475) ----
   b.add(boxGeo(V(ZONES.cert + 0.1, D0, -0.5), V(ZONES.cert + 1.3, D0 + 1.2, 0.5)), M.stone);
   b.add(boxGeo(V(ZONES.cert + 0.25, D0 + 1.2, -0.1), V(ZONES.cert + 1.15, D0 + 2.35, 0.1)), M.cert);
   addOilPalmTree(b, ZONES.cert - 4.0, -4.5, 1.1, M.trunk, M.leafB, M.ffb);
   addDurianTree(b, ZONES.cert + 4.2, -4.5, 1.15, M.trunk, M.leafA, M.durian);
+  addFence(b, ZONES.cert - 3.5, ZONES.cert + 3.5, -2.8, M.wood);
+  addTufts(b, ZONES.cert, 10, -2.4, 4.5, 16, M.leafA, M.leafB, M.flower, 707);
 
   // ---- Zone 10: Port X-Ray Inspection Arch (x = 530) ----
   b.add(boxGeo(V(ZONES.xray - 5.5, D0, -2.0), V(ZONES.xray + 5.5, D0 + 0.1, 3.0), 2), M.cobble);
@@ -462,22 +545,38 @@ export function buildTaniWorld(root: THREE.Group) {
   b.add(boxGeo(V(ZONES.xray + 0.45, D0 + 0.65, -0.85), V(ZONES.xray + 0.85, D0 + 2.8, 0.85)), M.metalLight);
   b.add(boxGeo(V(ZONES.xray - 0.95, D0 + 2.8, -0.95), V(ZONES.xray + 0.95, D0 + 3.45, 0.95)), M.metalDark);
 
-  // ---- Zone 11: Sunny Export Port & Cargo Ship (x = 575) ----
-  b.add(boxGeo(V(ZONES.port - 10, D0, -3.5), V(ZONES.port + 10, D0 + 0.15, 4.0), 2), M.cobble);
+  // ---- Zone 11: Sunny Export Port & Cargo Ship on Real Water (x = 575) ----
+  // Raised concrete/cobble harbor quay jutting out into the sea
+  b.add(boxGeo(V(ZONES.port - 25, D0 - 0.45, -3.5), V(ZONES.port + 12, D0 + 0.16, 8.5), 2), M.stone);
+  b.add(boxGeo(V(ZONES.port - 10, D0 + 0.16, -3.5), V(ZONES.port + 11, D0 + 0.22, 4.5), 2), M.cobble);
+  // Harbor safety curb along the water edge (z = -3.5) & right quay edge (x = +12)
+  b.add(boxGeo(V(ZONES.port - 12, D0 + 0.16, -3.65), V(ZONES.port + 12.1, D0 + 0.34, -3.35)), M.gold);
+  b.add(boxGeo(V(ZONES.port + 11.8, D0 + 0.16, -3.5), V(ZONES.port + 12.1, D0 + 0.34, 8.5)), M.gold);
+  // Wooden pier pilings & mooring bollards along the water
+  const pm = new THREE.Matrix4();
+  for (let px = ZONES.port - 10; px <= ZONES.port + 11; px += 3.5) {
+    b.add(new THREE.CylinderGeometry(0.18, 0.2, 1.1, 8), M.wood, pm.makeTranslation(px, D0 - 0.1, -3.85));
+    addBollard(b, px + 1.5, -3.1, M.metalDark, M.gold);
+  }
+  // Port sign
   b.add(boxGeo(V(ZONES.port - 1.8, D0 + 2.5, -2.8), V(ZONES.port + 1.8, D0 + 3.6, -2.6)), M.signPort);
   b.add(boxGeo(V(ZONES.port - 0.12, D0, -2.78), V(ZONES.port + 0.12, D0 + 2.5, -2.62)), M.metalDark);
-  // Sea behind port
-  const sea = new THREE.PlaneGeometry(140, 80);
-  sea.rotateX(-Math.PI / 2);
-  b.add(sea, M.sea, new THREE.Matrix4().makeTranslation(ZONES.port, D0 - 0.35, -45));
-  // Cargo ship silhouette + containers
-  b.add(boxGeo(V(ZONES.port - 9, D0 - 0.35, -14), V(ZONES.port + 9, D0 + 2.4, -9.5)), M.shipRed);
-  b.add(boxGeo(V(ZONES.port + 4.5, D0 + 2.4, -13.5), V(ZONES.port + 8.0, D0 + 5.6, -10.0)), M.shipWhite);
-  b.add(boxGeo(V(ZONES.port - 6.5, D0 + 2.4, -13.2), V(ZONES.port - 2.5, D0 + 4.0, -10.5)), M.crateRaub);
-  b.add(boxGeo(V(ZONES.port - 2.2, D0 + 2.4, -13.2), V(ZONES.port + 1.8, D0 + 4.0, -10.5)), M.crateMspo);
+  // Harbor gantry crane silhouette on the right quay
+  b.add(boxGeo(V(ZONES.port + 6.2, D0 + 0.2, -3.2), V(ZONES.port + 6.65, D0 + 7.2, -2.75)), M.shipRed);
+  b.add(boxGeo(V(ZONES.port + 8.6, D0 + 0.2, -3.2), V(ZONES.port + 9.05, D0 + 7.2, -2.75)), M.shipRed);
+  b.add(boxGeo(V(ZONES.port + 5.6, D0 + 6.8, -8.5), V(ZONES.port + 9.4, D0 + 7.4, -1.8)), M.shipRed);
+  // Stacked shipping containers on the quay (left & right)
+  b.add(boxGeo(V(ZONES.port - 6.8, D0 + 0.22, -2.8), V(ZONES.port - 4.0, D0 + 1.7, -1.3)), M.contGreen);
+  b.add(boxGeo(V(ZONES.port - 6.8, D0 + 1.7, -2.8), V(ZONES.port - 4.0, D0 + 3.15, -1.3)), M.gold);
+  b.add(boxGeo(V(ZONES.port + 4.4, D0 + 0.22, -2.6), V(ZONES.port + 7.4, D0 + 1.7, -1.1)), M.roofBlue);
+  // Cargo ship floating out in the harbor water (z = -24..-19.5) so open blue sea is clearly visible behind the quay
+  b.add(boxGeo(V(ZONES.port - 7, D0 - 0.35, -24), V(ZONES.port + 11, D0 + 2.4, -19.5)), M.shipRed);
+  b.add(boxGeo(V(ZONES.port + 6.5, D0 + 2.4, -23.5), V(ZONES.port + 10.0, D0 + 5.6, -20.0)), M.shipWhite);
+  b.add(boxGeo(V(ZONES.port - 4.5, D0 + 2.4, -23.2), V(ZONES.port - 0.5, D0 + 4.0, -20.5)), M.crateRaub);
+  b.add(boxGeo(V(ZONES.port - 0.2, D0 + 2.4, -23.2), V(ZONES.port + 3.8, D0 + 4.0, -20.5)), M.crateMspo);
   // Export crates on quay
-  b.add(boxGeo(V(ZONES.port - 3.6, D0 + 0.15, 0.2), V(ZONES.port - 2.6, D0 + 1.1, 1.2)), M.crateRaub);
-  b.add(boxGeo(V(ZONES.port - 2.4, D0 + 0.15, 0.2), V(ZONES.port - 1.4, D0 + 1.1, 1.2)), M.crateMspo);
+  b.add(boxGeo(V(ZONES.port - 3.6, D0 + 0.22, 0.2), V(ZONES.port - 2.6, D0 + 1.15, 1.2)), M.crateRaub);
+  b.add(boxGeo(V(ZONES.port - 2.4, D0 + 0.22, 0.2), V(ZONES.port - 1.4, D0 + 1.15, 1.2)), M.crateMspo);
 
   b.build(root);
 }

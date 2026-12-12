@@ -190,6 +190,8 @@ export type Place = {
   mirror?: boolean;
   yaw?: number;
   roll?: number;
+  sx?: number;
+  sy?: number;
   size?: [number, number, number];
 };
 export type FxPlace = {
@@ -345,6 +347,37 @@ const blob = (out: Stage, x: number, y: number, z: number, sc = 1, k = 1) => {
   });
 };
 
+
+// Musical beat-locked bounce & squash-stretch (matches 116 BPM in audio/music.py).
+const BEAT_HZ = 116 / 60;
+const beatEnv = (t: number, phase = 0) => {
+  const u = ((t * BEAT_HZ + phase) % 1 + 1) % 1;
+  return u < 0.55 ? Math.sin((u / 0.55) * Math.PI) : 0;
+};
+
+const withBeatBounce = (
+  p: Place,
+  t: number,
+  active: boolean,
+  phase = 0,
+  amp = 0.026,
+  stretch = 0.028,
+  tilt = 0.018
+): Place => {
+  if (!active) return p;
+  const b = beatEnv(t, phase);
+  if (b <= 0.001) return p;
+  const sc = p.scale ?? 1;
+  const sway = Math.sin(Math.PI * t * BEAT_HZ + phase * Math.PI * 2);
+  return {
+    ...p,
+    y: p.y + b * amp,
+    roll: (p.roll ?? 0) + sway * tilt * b,
+    sx: sc * (1 - stretch * 0.75 * b),
+    sy: sc * (1 + stretch * b),
+  };
+};
+
 const hammerK = (t: number, hitT: number) => {
   const n = (t - hitT) * FPS;
   if (n >= -11 && n < -7) return 1 - smooth((n + 11) / 4);
@@ -365,52 +398,95 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
   const customs: Who = { i: 4, o: CUSTOMS, okey: "customs" };
 
   switch (s.scene) {
-    case "tunnel": {
-      const x0 = ZONES.tunnel;
-      const walk = clamp01((t - 0.4) / 4.8);
-      const mx = x0 - 1.8 + walk * 3.4;
+    case "hook": {
+      const x0 = ZONES.hook;
+      const talking = t >= 0.55 && t <= 6.05;
+      const wv = talking ? q(Math.sin(t * Math.PI * BEAT_HZ * 2), 30) : undefined;
       out.places.push(
-        person(
-          cam,
-          middleman,
-          mx,
-          D0 + 0.05,
-          0.6,
-          { side: true, mirror: false },
-          {},
-          { mode: "march", phase: q((t * 1.1) % 1, 60), expr: "smug", blink: lidAt(t, 2), stride: 0.9 }
+        withBeatBounce(
+          person(cam, farmer, x0 - 1.05, D0, 0.9, { side: false, mirror: false }, { mode: "stand", expr: "smile", wave: wv, blink: lidAt(t, 1), facing: 1 }, {}),
+          t, talking, 0.0, 0.024, 0.026, 0.016
         )
       );
-      blob(out, mx, D0 + 0.05, 0.6, 1.05);
+      out.places.push(
+        withBeatBounce(
+          person(cam, inspector, x0 + 1.15, D0, 0.95, { side: false, mirror: false }, { mode: "stand", expr: "nervous", prop: "scanner", blink: lidAt(t, 3), facing: -1 }, {}),
+          t, talking, 0.5, 0.02, 0.022, 0.014
+        )
+      );
+      blob(out, x0 - 1.05, D0, 0.9);
+      blob(out, x0 + 1.15, D0, 0.95);
+      out.fx.push({ key: "qmark_hook", cw: 300, ch: 300, draw: fxQuestion, x: x0 + 0.55, y: D0 + 2.35 + 0.08 * Math.sin(t * Math.PI * BEAT_HZ), z: 0.45, w: 0.72, h: 0.72 });
+      break;
+    }
+
+    case "tunnel": {
+      const x0 = ZONES.tunnel;
+      const walk = clamp01((t - 6.8) / 5.2);
+      const walking = walk > 0 && walk < 1;
+      const mx = x0 - 1.5 + walk * 2.8;
+      const stepB = walking ? beatEnv(t, 0.0) : 0;
+      const p = person(
+        cam,
+        middleman,
+        mx,
+        D0 + 0.1 + stepB * 0.055,
+        0.65,
+        { side: true, mirror: false },
+        {},
+        { mode: walking ? "march" : "stand", phase: q((t * BEAT_HZ * 0.5) % 1, 60), expr: "smug", blink: lidAt(t, 2), stride: walking ? 0.9 : 0 }
+      );
+      if (walking) {
+        p.roll = -0.025 + Math.sin(t * Math.PI * BEAT_HZ) * 0.018;
+        p.sx = 1 - 0.025 * stepB;
+        p.sy = 1 + 0.032 * stepB;
+      }
+      out.places.push(p);
+      blob(out, mx, D0 + 0.1, 0.65, 1.05);
       break;
     }
 
     case "orchard_qa": {
       const x0 = ZONES.orchard;
-      out.places.push(person(cam, farmer, x0 - 1.2, D0, 0.6, { side: false, mirror: false }, { mode: "stand", expr: "nervous", blink: lidAt(t, 1), facing: 1 }, {}));
-      out.places.push(person(cam, inspector, x0 + 1.3, D0, 0.5, { side: false, mirror: false }, { mode: "stand", expr: "smile", prop: "scanner", blink: lidAt(t, 3), facing: -1 }, {}));
-      blob(out, x0 - 1.2, D0, 0.6);
-      blob(out, x0 + 1.3, D0, 0.5);
-      out.fx.push({ key: "qmark", cw: 300, ch: 300, draw: fxQuestion, x: x0 - 1.2, y: D0 + 2.5 + 0.08 * Math.sin(t * 4), z: 0.6, w: 0.7, h: 0.7 });
+      const talking = t >= 13.9 && t <= 16.25;
+      out.places.push(
+        withBeatBounce(
+          person(cam, farmer, x0 - 1.0, D0, 0.6, { side: false, mirror: false }, { mode: "stand", expr: "nervous", blink: lidAt(t, 1), facing: 1 }, {}),
+          t, talking, 0.0, 0.024, 0.026, 0.016
+        )
+      );
+      out.places.push(
+        withBeatBounce(
+          person(cam, inspector, x0 + 1.05, D0, 0.55, { side: false, mirror: false }, { mode: "stand", expr: "smile", prop: "scanner", blink: lidAt(t, 3), facing: -1 }, {}),
+          t, talking, 0.5, 0.02, 0.022, 0.014
+        )
+      );
+      blob(out, x0 - 1.0, D0, 0.6);
+      blob(out, x0 + 1.05, D0, 0.55);
+      out.fx.push({ key: "qmark", cw: 300, ch: 300, draw: fxQuestion, x: x0 - 1.0, y: D0 + 2.55 + 0.08 * Math.sin(t * Math.PI * BEAT_HZ), z: 0.6, w: 0.7, h: 0.7 });
       break;
     }
 
     case "qr_tree": {
       const x0 = ZONES.orchard + 3.5;
       const scanned = t >= QR_SCAN_T;
+      const active = (t >= 17.0 && t <= 21.5) || (t >= QR_SCAN_T && t <= QR_SCAN_T + 1.6);
       out.places.push(
-        person(
-          cam,
-          inspector,
-          x0 - 1.15,
-          D0,
-          0.9,
-          { side: false, mirror: false },
-          { mode: "stand", expr: scanned ? "grin" : "smile", prop: "scanner", blink: lidAt(t, 3), facing: 1 },
-          {}
+        withBeatBounce(
+          person(
+            cam,
+            inspector,
+            x0 - 0.95,
+            D0,
+            0.9,
+            { side: false, mirror: false },
+            { mode: "stand", expr: scanned ? "grin" : "smile", prop: "scanner", blink: lidAt(t, 3), facing: 1 },
+            {}
+          ),
+          t, active, 0.0, scanned ? 0.032 : 0.018, scanned ? 0.032 : 0.02, 0.015
         )
       );
-      blob(out, x0 - 1.15, D0, 0.9);
+      blob(out, x0 - 0.95, D0, 0.9);
       if (t >= QR_SCAN_T && t < QR_SCAN_T + 0.55) {
         const u = (t - QR_SCAN_T) / 0.55;
         out.fx.push({ key: `qrburst${q(u, 30)}`, cw: 500, ch: 500, draw: (p) => fxBurst(p, q(u, 30), "#4ef59c"), x: x0, y: D0 + 1.5, z: 0.35, w: 1.3, h: 1.3 });
@@ -421,46 +497,55 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
     case "vault": {
       const x0 = ZONES.vault;
       const locked = t >= VAULT_LOCK_T;
-      const bounce = locked ? Math.max(0, Math.sin((t - VAULT_LOCK_T) * 10)) * 0.25 : 0;
+      const recoil = locked ? Math.max(0, Math.sin((t - VAULT_LOCK_T) * 10)) * 0.25 : 0;
+      const reacting = t >= VAULT_LOCK_T - 0.35 && t <= VAULT_LOCK_T + 1.8;
       out.places.push(
-        person(
-          cam,
-          middleman,
-          x0 + 1.7 + bounce,
-          D0,
-          0.7,
-          { side: false, mirror: false },
-          { mode: "stand", expr: locked ? "dazed" : "stern", prop: ["hammer", q(hammerK(t, VAULT_LOCK_T), 30)], blink: lidAt(t, 2), facing: -1 },
-          {}
+        withBeatBounce(
+          person(
+            cam,
+            middleman,
+            x0 + 1.55 + recoil,
+            D0 + 0.12,
+            0.7,
+            { side: false, mirror: false },
+            { mode: "stand", expr: locked ? "dazed" : "stern", prop: ["hammer", q(hammerK(t, VAULT_LOCK_T), 30)], blink: lidAt(t, 2), facing: -1 },
+            {}
+          ),
+          t, reacting, 0.0, 0.035, 0.035, 0.025
         )
       );
-      blob(out, x0 + 1.7 + bounce, D0, 0.7, 1.05);
+      blob(out, x0 + 1.55 + recoil, D0 + 0.12, 0.7, 1.05);
       if (locked) {
         const u = q((t * 0.9) % 1, 30);
-        out.fx.push({ key: `stars${u}`, cw: 420, ch: 210, draw: (p) => fxStars(p, u), x: x0 + 1.7 + bounce, y: D0 + 2.35, z: 0.7, w: 0.85, h: 0.42 });
+        out.fx.push({ key: `stars${u}`, cw: 420, ch: 210, draw: (p) => fxStars(p, u), x: x0 + 1.55 + recoil, y: D0 + 2.5, z: 0.7, w: 0.85, h: 0.42 });
       }
       break;
     }
 
     case "palm": {
       const x0 = ZONES.palm;
-      const wv = q(Math.sin(t * 7), 30);
+      const active = t >= 32.9 && t <= 35.95;
+      const wv = active ? q(Math.sin(t * Math.PI * BEAT_HZ * 2), 30) : undefined;
       out.places.push(
-        person(cam, farmer, x0 - 0.9, D0, 1.2, { side: false, mirror: false }, { mode: "stand", expr: "grin", wave: wv, blink: lidAt(t, 1), facing: 1 }, {})
+        withBeatBounce(
+          person(cam, farmer, x0 - 0.85, D0, 1.2, { side: false, mirror: false }, { mode: "stand", expr: "grin", wave: wv, blink: lidAt(t, 1), facing: 1 }, {}),
+          t, active, 0.0, 0.028, 0.028, 0.02
+        )
       );
-      blob(out, x0 - 0.9, D0, 1.2);
+      blob(out, x0 - 0.85, D0, 1.2);
       break;
     }
 
     case "eudr": {
       const x0 = ZONES.eudr;
       const slammed = t >= EUDR_SLAM_T;
+      const reacting = t >= EUDR_SLAM_T && t <= EUDR_SLAM_T + 1.6;
       out.places.push(
         person(
           cam,
           customs,
-          x0 + 1.9,
-          D0,
+          x0 + 1.45,
+          D0 + 0.08,
           0.9,
           { side: false, mirror: false },
           { mode: "stand", expr: "stern", prop: "clipboard", blink: lidAt(t, 4), facing: -1 },
@@ -468,19 +553,22 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
         )
       );
       out.places.push(
-        person(
-          cam,
-          middleman,
-          x0 - 2.3,
-          D0,
-          1.1,
-          { side: false, mirror: false },
-          { mode: "stand", expr: slammed ? "shock" : "nervous", blink: lidAt(t, 2), facing: 1 },
-          {}
+        withBeatBounce(
+          person(
+            cam,
+            middleman,
+            x0 - 1.55,
+            D0 + 0.08,
+            1.1,
+            { side: false, mirror: false },
+            { mode: "stand", expr: slammed ? "shock" : "nervous", blink: lidAt(t, 2), facing: 1 },
+            {}
+          ),
+          t, reacting, 0.0, 0.038, 0.036, 0.025
         )
       );
-      blob(out, x0 + 1.9, D0, 0.9, 1.05);
-      blob(out, x0 - 2.3, D0, 1.1, 1.05);
+      blob(out, x0 + 1.45, D0 + 0.08, 0.9, 1.05);
+      blob(out, x0 - 1.55, D0 + 0.08, 1.1, 1.05);
       if (slammed) {
         const u = clamp01((t - EUDR_SLAM_T) / 0.5);
         out.fx.push({ key: `redx${q(u, 20)}`, cw: 500, ch: 500, draw: (p) => fxRedX(p, q(u, 20)), x: x0, y: D0 + 2.3, z: 0.6, w: 1.7, h: 1.7 });
@@ -489,10 +577,9 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
     }
 
     case "satellite": {
-      // Orbital view over golden plantation hills (small farmers on hill)
       const x0 = ZONES.sat;
       for (let i = 0; i < 3; i++) {
-        const vx = x0 - 2.2 + i * 2.2;
+        const vx = x0 - 2.0 + i * 2.0;
         const vz = 1.5 - (i % 2) * 1.2;
         out.places.push(
           person(cam, { i: 30 + i, o: VILLAGER(i), okey: `v${i}` }, vx, D0, vz, { side: false, mirror: false }, { mode: "stand", expr: "smile", blink: lidAt(t, 30 + i) }, {}, 0.9)
@@ -504,20 +591,25 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
 
     case "geosawit": {
       const x0 = ZONES.geo;
+      const alert = t >= ALERT_PING_T;
+      const reacting = t >= ALERT_PING_T && t <= ALERT_PING_T + 1.8;
       out.places.push(
-        person(
-          cam,
-          inspector,
-          x0 - 1.35,
-          D0,
-          0.7,
-          { side: false, mirror: false },
-          { mode: "stand", expr: t >= ALERT_PING_T ? "shock" : "stern", prop: "clipboard", blink: lidAt(t, 3), facing: 1 },
-          {}
+        withBeatBounce(
+          person(
+            cam,
+            inspector,
+            x0 - 1.1,
+            D0 + 0.1,
+            0.7,
+            { side: false, mirror: false },
+            { mode: "stand", expr: alert ? "shock" : "stern", prop: "clipboard", blink: lidAt(t, 3), facing: 1 },
+            {}
+          ),
+          t, reacting, 0.0, 0.032, 0.032, 0.022
         )
       );
-      blob(out, x0 - 1.35, D0, 0.7);
-      if (t >= ALERT_PING_T) {
+      blob(out, x0 - 1.1, D0 + 0.1, 0.7);
+      if (alert) {
         const u = q((t * 1.8) % 1, 25);
         out.fx.push({ key: `creak${u}`, cw: 300, ch: 300, draw: (p) => fxCreak(p, u), x: x0 + 0.55, y: D0 + 2.7, z: 0.2, w: 0.9, h: 0.9 });
       }
@@ -526,32 +618,40 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
 
     case "cert": {
       const x0 = ZONES.cert;
-      const wv = q(Math.sin(t * 6), 30);
+      const celebrating = t >= 54.5 && t <= 57.6;
+      const wv = celebrating ? q(Math.sin(t * Math.PI * BEAT_HZ * 2), 30) : undefined;
       out.places.push(
-        person(cam, farmer, x0 - 1.2, D0, 0.8, { side: false, mirror: false }, { mode: "stand", expr: "laugh", wave: wv, blink: lidAt(t, 1), facing: 1 }, {})
+        withBeatBounce(
+          person(cam, farmer, x0 - 1.1, D0, 0.8, { side: false, mirror: false }, { mode: "stand", expr: "laugh", wave: wv, blink: lidAt(t, 1), facing: 1 }, {}),
+          t, celebrating, 0.0, 0.032, 0.03, 0.022
+        )
       );
-      blob(out, x0 - 1.2, D0, 0.8);
+      blob(out, x0 - 1.1, D0, 0.8);
       const u = q((t * 1.2) % 1, 20);
-      out.fx.push({ key: `certburst${u}`, cw: 500, ch: 500, draw: (p) => fxBurst(p, u, "#ffe066"), x: x0 + 0.7, y: D0 + 1.8, z: 0.2, w: 1.5, h: 1.5 });
+      out.fx.push({ key: `certburst${u}`, cw: 500, ch: 500, draw: (p) => fxBurst(p, u, "#ffe066"), x: x0 + 0.7, y: D0 + 1.85, z: -0.18, w: 1.35, h: 1.35 });
       break;
     }
 
     case "xray": {
       const x0 = ZONES.xray;
       const stamped = t >= XRAY_STAMP_T;
+      const reacting = t >= XRAY_STAMP_T && t <= XRAY_STAMP_T + 1.4;
       out.places.push(
-        person(
-          cam,
-          customs,
-          x0 + 1.85,
-          D0,
-          1.1,
-          { side: false, mirror: false },
-          { mode: "stand", expr: stamped ? "grin" : "neutral", prop: "scanner", blink: lidAt(t, 4), facing: -1 },
-          {}
+        withBeatBounce(
+          person(
+            cam,
+            customs,
+            x0 + 1.45,
+            D0 + 0.1,
+            1.1,
+            { side: false, mirror: false },
+            { mode: "stand", expr: stamped ? "grin" : "neutral", prop: "scanner", blink: lidAt(t, 4), facing: -1 },
+            {}
+          ),
+          t, reacting, 0.0, 0.028, 0.028, 0.018
         )
       );
-      blob(out, x0 + 1.85, D0, 1.1, 1.05);
+      blob(out, x0 + 1.45, D0 + 0.1, 1.1, 1.05);
       if (stamped) {
         const u = clamp01((t - XRAY_STAMP_T) / 0.45);
         out.fx.push({ key: `tulen${q(u, 20)}`, cw: 500, ch: 500, draw: (p) => fxTulenCheck(p, q(u, 20)), x: x0, y: D0 + 2.5, z: 0.5, w: 1.5, h: 1.5 });
@@ -561,30 +661,37 @@ export const stage = (id: number, t: number, cam: CamInfo): Stage => {
 
     case "port": {
       const x0 = ZONES.port;
-      const wv = q(Math.sin(t * 7.5), 30);
+      const qy = D0 + 0.22;
+      const celebrating = t >= 63.9 && t <= 71.8;
+      const wv = celebrating ? q(Math.sin(t * Math.PI * BEAT_HZ * 2), 30) : undefined;
       out.places.push(
-        person(cam, farmerBatik, x0 - 0.6, D0, 0.9, { side: false, mirror: false }, { mode: "stand", expr: "laugh", wave: wv, blink: lidAt(t, 1), facing: 0 }, {})
+        withBeatBounce(
+          person(cam, farmerBatik, x0 - 0.55, qy, 0.9, { side: false, mirror: false }, { mode: "stand", expr: "laugh", wave: wv, blink: lidAt(t, 1), facing: 0 }, {}),
+          t, celebrating, 0.0, 0.032, 0.03, 0.02
+        )
       );
-      blob(out, x0 - 0.6, D0, 0.9);
-      // Sulking middleman on the right
+      blob(out, x0 - 0.55, qy, 0.9);
       out.places.push(
-        person(cam, middleman, x0 + 2.6, D0, 0.4, { side: false, mirror: false }, { mode: "stand", expr: "pained", blink: lidAt(t, 2), facing: -1 }, {}, 0.95)
+        person(cam, middleman, x0 + 2.15, qy, 0.55, { side: false, mirror: false }, { mode: "stand", expr: "pained", blink: lidAt(t, 2), facing: -1 }, {}, 0.95)
       );
-      blob(out, x0 + 2.6, D0, 0.4, 0.95);
-      // Cheering villagers
+      blob(out, x0 + 2.15, qy, 0.55, 0.95);
       for (let i = 0; i < 6; i++) {
-        const vx = x0 - 3.6 + (i < 3 ? i * 1.1 : (i - 3) * 1.1 + 4.4);
-        const vz = -1.6 + (i % 2) * 0.9;
-        const hop = Math.max(0, Math.sin(t * 7 + i * 1.2)) * 0.16;
-        const vw = i % 2 === 0 ? q(Math.sin(t * 8 + i), 30) : undefined;
-        out.places.push(
-          person(cam, { i: 50 + i, o: VILLAGER(i), okey: `v${i}` }, vx, D0 + hop, vz, { side: false, mirror: false }, { mode: "stand", expr: "grin", wave: vw, blink: lidAt(t, 50 + i) }, {}, 0.92)
-        );
-        blob(out, vx, D0, vz, 0.92, hop > 0 ? 0.6 : 1);
+        const vx = [-2.2, -1.35, -0.5, 0.45, 1.2, 1.85][i] + x0;
+        const vz = -1.4 + (i % 2) * 0.85;
+        const hop = celebrating ? beatEnv(t, (i % 2) * 0.5) * 0.095 : 0;
+        const vw = celebrating && i % 2 === 0 ? q(Math.sin(t * Math.PI * BEAT_HZ * 2 + i), 30) : undefined;
+        const vp = person(cam, { i: 50 + i, o: VILLAGER(i), okey: `v${i}` }, vx, qy + hop, vz, { side: false, mirror: false }, { mode: "stand", expr: "grin", wave: vw, blink: lidAt(t, 50 + i) }, {}, 0.92);
+        if (hop > 0.001) {
+          const k = hop / 0.095;
+          vp.roll = Math.sin(t * Math.PI * BEAT_HZ + i) * 0.022 * k;
+          vp.sx = 0.92 * (1 - 0.025 * k);
+          vp.sy = 0.92 * (1 + 0.035 * k);
+        }
+        out.places.push(vp);
+        blob(out, vx, qy, vz, 0.92, hop > 0.01 ? 0.7 : 1);
       }
       break;
     }
   }
-
   return out;
 };

@@ -246,7 +246,7 @@ export class World {
       new THREE.MeshBasicMaterial({
         color: new THREE.Color(0.2, 1.5, 2.2),
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.13,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -400,12 +400,12 @@ export class World {
 
     // ---- Pose Dynamic Props ----
     // 1. Tunnel swap crates
-    const swapU = clamp01((t - 0.8) / 3.5);
-    this.swapRaub.position.set(ZONES.tunnel - 2.4 + swapU * 2.2, D0 + 0.58, 0.2);
-    this.swapFake.position.set(ZONES.tunnel + 2.4 - swapU * 2.2, D0 + 0.58, 1.3);
+    const swapU = clamp01((t - 7.0) / 4.2);
+    this.swapRaub.position.set(ZONES.tunnel - 2.6 + swapU * 1.5, D0 + 0.58, 0.15);
+    this.swapFake.position.set(ZONES.tunnel + 2.6 - swapU * 1.5, D0 + 0.58, 1.35);
 
     // 2. QR beam & floating cubes
-    const qrOn = t >= QR_SCAN_T - 0.8 && t < 21.2;
+    const qrOn = t >= QR_SCAN_T - 0.8 && t < 27.2;
     this.qrBeam.visible = qrOn;
     if (qrOn) {
       const scanY = D0 + 1.55 + Math.sin(t * 9) * 0.35;
@@ -414,7 +414,7 @@ export class World {
     for (let i = 0; i < this.qrCubes.length; i++) {
       const cube = this.qrCubes[i];
       const rise = clamp01((t - QR_SCAN_T - i * 0.25) / 1.4);
-      cube.visible = rise > 0 && t < 21.5;
+      cube.visible = rise > 0 && t < 27.5;
       if (cube.visible) {
         cube.position.set(
           ZONES.orchard + 3.5 + Math.sin(t * 2 + i * 1.6) * 0.7,
@@ -444,7 +444,7 @@ export class World {
     this.geoBeacon.visible = alertOn && Math.sin(t * 14) > -0.2;
 
     // 7. X-Ray conveyor crate & beam
-    const xU = clamp01((t - 54.8) / 4.8);
+    const xU = clamp01((t - 58.0) / 4.8);
     this.xrayCrate.position.set(ZONES.xray - 2.6 + xU * 5.2, D0 + 1.12, 0);
     this.xrayBeam.visible = t >= XRAY_STAMP_T - 1.2;
 
@@ -464,7 +464,7 @@ export class World {
       a.mesh.visible = true;
       a.mesh.position.set(p.x, p.y, p.z);
       a.mesh.rotation.set(0, p.yaw ?? Math.atan2(cam.position.x - p.x, cam.position.z - p.z), p.roll ?? 0);
-      a.mesh.scale.set(p.mirror ? -sc2 : sc2, sc2, sc2);
+      a.mesh.scale.set((p.mirror ? -1 : 1) * (p.sx ?? sc2), p.sy ?? sc2, sc2);
       a.mesh.castShadow = L.actorShadow;
       used.push(a);
     }

@@ -12,6 +12,7 @@ import { InkPass, noInkFallback } from "./ink";
 import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { TOTAL, SHOTS, layersAt, dofAt } from "./story";
+import { BurnInSubtitles } from "./subtitles";
 
 export const TANI_FRAMES = TOTAL;
 
@@ -40,8 +41,9 @@ const makeBloom = () =>
 const fwd = new THREE.Vector3();
 const fpt = new THREE.Vector3();
 
-const Inner: React.FC<{ id: number }> = ({ id }) => {
-  const f = useCurrentFrame();
+export const Inner: React.FC<{ id: number; frameOverride?: number }> = ({ id, frameOverride }) => {
+  const cur = useCurrentFrame();
+  const f = frameOverride ?? cur;
   const { camera, scene } = useThree();
   const world = useMemo(() => new World(), []);
   const target = useMemo(() => new THREE.Vector3(), []);
@@ -57,7 +59,7 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
     }),
     [camera, scene]
   );
-  useEffect(() => () => fx.ink.dispose(), [fx]);
+  useEffect(() => () => { (fx.ink as { dispose?: () => void }).dispose?.(); }, [fx]);
 
   const post = useMemo(() => {
     const items: React.ReactElement[] = [];
@@ -115,6 +117,7 @@ export const TaniShort: React.FC = () => {
       {layersAt(f).map((l, i) => (
         <ShotView key={i ? "over" : "base"} id={l.id} alpha={l.alpha} />
       ))}
+      <BurnInSubtitles />
     </AbsoluteFill>
   );
 };

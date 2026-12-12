@@ -13,11 +13,11 @@ jobs:
       fail-fast: false
       matrix:
         chunk:
-          - { id: 0, frames: "0-410" }
-          - { id: 1, frames: "411-821" }
-          - { id: 2, frames: "822-1232" }
-          - { id: 3, frames: "1233-1643" }
-          - { id: 4, frames: "1644-2054" }
+          - { id: 0, frames: "0-437" }
+          - { id: 1, frames: "438-875" }
+          - { id: 2, frames: "876-1313" }
+          - { id: 3, frames: "1314-1751" }
+          - { id: 4, frames: "1752-2189" }
 
     steps:
       - name: Checkout repository
@@ -74,6 +74,8 @@ jobs:
 
       - name: Concatenate chunks & mux audio
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
           mkdir -p out
           printf "file '%s/chunks/chunk_0.mp4'\nfile '%s/chunks/chunk_1.mp4'\nfile '%s/chunks/chunk_2.mp4'\nfile '%s/chunks/chunk_3.mp4'\nfile '%s/chunks/chunk_4.mp4'\n" \
             "$PWD" "$PWD" "$PWD" "$PWD" "$PWD" > out/concat.txt
